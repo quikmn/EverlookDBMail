@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.1 (2026-12-08)
 - The settings window has a slim title bar like all our addons: drag it to move the window; close sits on the right.
 
 ## v0.4.0 (2026-12-08)
