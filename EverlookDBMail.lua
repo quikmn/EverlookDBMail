@@ -178,6 +178,19 @@ function ns.menu(owner, items)
     UI.WindowChrome(plainMenu, T)
     plainMenu:EnableMouse(true)
     plainMenu.rows = {}
+    -- a click anywhere else, or Escape, closes it
+    local catcher = CreateFrame("Button", nil, UIParent)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    catcher:RegisterForClicks("AnyUp")
+    catcher:SetScript("OnClick", closePlain)
+    catcher:Hide()
+    plainMenu.catcher = catcher
+    plainMenu:SetFrameLevel(catcher:GetFrameLevel() + 10)
+    plainMenu:SetScript("OnShow", function() catcher:Show() end)
+    plainMenu:SetScript("OnHide", function() catcher:Hide() end)
+    plainMenu:Hide()
+    UI.CloseOnEscape(plainMenu)
   end
   for _, r in ipairs(plainMenu.rows) do r:Hide() end
   local y = -6

@@ -182,6 +182,7 @@ function I.isSelected(m)
 end
 
 function I.setSelected(m, on)
+  I.returnArmed = nil -- what Return would send back just changed: it asks again
   for k = #I.sel, 1, -1 do
     local x = I.find(I.sel[k])
     if not x or x.index == m.index then table.remove(I.sel, k) end
@@ -201,13 +202,14 @@ end
 
 function I.selectWhere(fn)
   I.sel = {}
+  I.returnArmed = nil
   for _, m in ipairs(I.list) do
     if fn(m) then I.sel[#I.sel + 1] = I.ref(m) end
   end
   I.refresh()
 end
 
-function I.clearSelection() I.sel = {}; I.refresh() end
+function I.clearSelection() I.sel = {}; I.returnArmed = nil; I.refresh() end
 
 -- The Select menu: what you can tick at once (only the kinds there are)
 I.PICKS = {
@@ -415,11 +417,17 @@ end
 
 -- opts: kind ("take" default | "return"), all, any, targets, fromSelection. While a run of the same kind is going,
 -- new mails join it (Shift-click three mails quickly: all three are taken).
-local function start(opts)
+local start
+start = function(opts)
   if not mailOpen() then say("Open a mailbox first.") return false end
   local kind = opts.kind or "take"
   if Q then
-    if Q.kind ~= kind then say("Busy: wait for it to finish, or click Stop.") return false end
+    if Q.kind ~= kind then
+      -- a paused run (full bags) never stands in the way: it ends here, and what you asked for now starts
+      if not Q.paused then say("Busy: wait for it to finish, or click Stop.") return false end
+      I.stop("Stopped:")
+      return start(opts)
+    end
     for _, t in ipairs(opts.targets or {}) do Q.targets[#Q.targets + 1] = t end
     if opts.all and not Q.all then Q.all, Q.any = true, opts.any end
     if opts.fromSelection then Q.fromSelection = true end
@@ -661,6 +669,11 @@ local function tip(b, fn)
   end)
 end
 
+-- The bar's Open button is Stop while it takes the ticked mail, and while any run waits for room in your bags
+function I.canStopHere()
+  return Q ~= nil and Q.kind == "take" and (Q.paused or Q.fromSelection) and true or false
+end
+
 local function makeBar()
   local f = CreateFrame("Frame", "EverlookMailInboxBar", InboxFrame)
   -- right of the portrait, under the title, above the first mail
@@ -673,15 +686,30 @@ local function makeBar()
     GameTooltip:SetText("Select")
     GameTooltip:AddLine("Tick all, none, or one kind of mail at once.", 1, 1, 1, true)
   end)
-  f.ret = button("EverlookMailReturnSelected", f, "Return", 80, function() I.returnSelected() end)
+  -- Returning can't be taken back: the first click asks, a second one within a few seconds does it. While mail is
+  -- going back the same button stops it.
+  f.ret = button("EverlookMailReturnSelected", f, "Return", 80, function()
+    if Q and Q.kind == "return" then I.stop("Stopped:") return end
+    if not I.returnArmed then
+      local token = {}
+      I.returnArmed = token
+      C_Timer.After(4, function() if I.returnArmed == token then I.returnArmed = nil; I.refresh() end end)
+      I.refresh()
+      return
+    end
+    I.returnArmed = nil
+    I.returnSelected()
+  end)
+  f.ret:HookScript("OnHide", function() I.returnArmed = nil end)
   f.ret:SetPoint("TOPRIGHT", 0, 0)
   tip(f.ret, function()
     GameTooltip:SetText("Return selected")
     GameTooltip:AddLine("Sends the ticked mail back to the sender. Only mail from players can go back.", 1, 1, 1, true)
+    GameTooltip:AddLine("It asks first: click it a second time to send them back.", 1, 1, 1, true)
     GameTooltip:AddLine("Ctrl-click a mail to return just that one.", 0.7, 0.7, 0.7, true)
   end)
   f.open = button("EverlookMailOpenSelected", f, "Open selected", 96, function()
-    if Q and Q.fromSelection and Q.kind == "take" and not Q.paused then I.stop("Stopped:") else I.openSelected() end
+    if I.canStopHere() then I.stop("Stopped:") else I.openSelected() end
   end)
   f.open:SetPoint("TOPRIGHT", f.ret, "TOPLEFT", -2, 0)
   tip(f.open, function()
@@ -738,15 +766,21 @@ function I.paintBar()
       if I.wanted(m, true) then open = open + 1 end
       if I.canReturn(m) then ret = ret + 1 end
     end
-    if Q and Q.fromSelection and not Q.paused and Q.kind == "take" then
+    if I.canStopHere() then
       bar.open:SetText("Stop")
       bar.open:SetEnabled(true)
     else
       bar.open:SetText(open > 0 and ("Open (%d)"):format(open) or "Open selected")
       bar.open:SetEnabled(open > 0)
     end
-    bar.ret:SetText(ret > 0 and ("Return (%d)"):format(ret) or "Return")
-    bar.ret:SetEnabled(ret > 0 and not Q)
+    if ret == 0 or (Q and not Q.paused) then I.returnArmed = nil end
+    if Q and Q.kind == "return" then
+      bar.ret:SetText("Stop")
+      bar.ret:SetEnabled(true)
+    else
+      bar.ret:SetText(I.returnArmed and "Click again" or (ret > 0 and ("Return (%d)"):format(ret) or "Return"))
+      bar.ret:SetEnabled(ret > 0 and (not Q or Q.paused == true))
+    end
     bar.select:SetEnabled(#I.list > 0)
   elseif bar then
     bar:Hide()

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Return asks first: click it a second time to send the ticked mail back. While mail is going back, the same button is Stop.
+- When Open all waits for room in your bags, the bar's Open button is Stop, and Return still works instead of saying "Busy".
+- The small name and Select menus close with Esc or a click elsewhere on clients without the game's new menus.
+
 ## v0.4.2 (2026-12-08)
 - A picture at the top of the window and of its page in the EverlookDB window (/edb): a courier at a mailbox under a street lamp.
 

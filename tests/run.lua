@@ -434,7 +434,8 @@ step("Return selected sends player mail back and explains the rest", function()
   for _, i in ipairs({ 1, 5, 6 }) do ns.inbox.setSelected(ns.inbox.byIndex(i), true) end
   ns.inbox.refresh()
   check(ns.inbox.bar().ret:GetText() == "Return (2)", "count " .. ns.inbox.bar().ret:GetText())
-  ns.inbox.bar().ret:GetScript("OnClick")(ns.inbox.bar().ret)
+  ns.inbox.bar().ret:GetScript("OnClick")(ns.inbox.bar().ret) -- asks
+  ns.inbox.bar().ret:GetScript("OnClick")(ns.inbox.bar().ret) -- does it
   check(logHas("can't go back: auction house and NPC mail"), "no explanation")
   settle(200)
   check(table.concat(MOCK.returned, ",") == "mats,for you", "returned " .. table.concat(MOCK.returned, ","))
@@ -872,6 +873,88 @@ step("its page in the EverlookDB window: status, the settings pages as rows, eac
   check(merged.title == "Mail", "title from the family: " .. tostring(merged.title))
   local v = page.rows[3].value()
   check(v == nil or v:find("recent name"), "Sending value: " .. tostring(v))
+end)
+
+---------------------------------------------------------------------------------------------------------------------
+-- Never stuck: returning asks first, every run can be stopped from a button, the plain menu closes
+
+local function clickBtn(b) b:GetScript("OnClick")(b, "LeftButton") end
+
+step("Return asks first: one click only arms it, and it lets go by itself", function()
+  fresh()
+  local bar = ns.inbox.bar()
+  for _, i in ipairs({ 5, 6 }) do ns.inbox.setSelected(ns.inbox.byIndex(i), true) end
+  ns.inbox.refresh()
+  clickBtn(bar.ret)
+  check(bar.ret:GetText() == "Click again" and ns.inbox.state() == nil and #MOCK.returned == 0, "one click returned mail: " .. bar.ret:GetText())
+  settle(5) -- the few seconds pass
+  check(bar.ret:GetText() == "Return (2)" and #MOCK.returned == 0, "still armed: " .. bar.ret:GetText())
+  -- ticking something else asks again too
+  clickBtn(bar.ret)
+  ns.inbox.setSelected(ns.inbox.byIndex(6), false)
+  ns.inbox.refresh()
+  check(bar.ret:GetText() == "Return (1)", "armed after the ticks changed: " .. bar.ret:GetText())
+  clickBtn(bar.ret)
+  clickBtn(bar.ret)
+  settle(200)
+  check(table.concat(MOCK.returned, ",") == "for you", "second click returns: " .. table.concat(MOCK.returned, ","))
+end)
+
+step("mail going back can be stopped from the same button", function()
+  fresh()
+  local bar = ns.inbox.bar()
+  for _, i in ipairs({ 5, 6 }) do ns.inbox.setSelected(ns.inbox.byIndex(i), true) end
+  ns.inbox.refresh()
+  clickBtn(bar.ret)
+  clickBtn(bar.ret)
+  check(ns.inbox.state() and bar.ret:GetText() == "Stop" and bar.ret:IsEnabled(), "no Stop: " .. bar.ret:GetText())
+  clickBtn(bar.ret)
+  check(ns.inbox.state() == nil and last():find("Stopped"), "not stopped: " .. last())
+  check(#MOCK.returned < 2, "it went on")
+end)
+
+step("paused on full bags: Stop is on the bar, and other actions are not blocked", function()
+  fresh()
+  local bar = ns.inbox.bar()
+  MOCK.free = 0
+  ns.inbox.openAll()
+  settle(200)
+  check(ns.inbox.state() and ns.inbox.state().paused, "not paused")
+  check(bar.open:GetText() == "Stop" and bar.open:IsEnabled(), "no Stop while paused: " .. bar.open:GetText())
+  clickBtn(bar.open)
+  check(ns.inbox.state() == nil and last():find("Stopped"), "Stop did not end it: " .. last())
+  -- and a paused run gives way to returning mail instead of saying Busy
+  fresh()
+  MOCK.free = 0
+  ns.inbox.openAll()
+  settle(200)
+  check(ns.inbox.state() and ns.inbox.state().paused, "not paused again")
+  for _, m in ipairs(ns.inbox.list) do if m.subject == "mats" then ns.inbox.setSelected(m, true) end end
+  ns.inbox.refresh()
+  check(bar.ret:IsEnabled(), "Return is greyed out while paused")
+  MOCK.log = {}
+  clickBtn(bar.ret)
+  clickBtn(bar.ret)
+  settle(200)
+  check(not logHas("Busy"), "said Busy")
+  check(table.concat(MOCK.returned, ",") == "mats", "returned " .. table.concat(MOCK.returned, ","))
+  check(ns.inbox.state() == nil, "left running")
+  MOCK.free = 10
+end)
+
+step("the plain menu (no Blizzard menus): a click elsewhere or Escape closes it", function()
+  local keep = MenuUtil
+  MenuUtil = nil
+  local picked
+  local m = ns.menu(UIParent, { { title = "Tick" }, { text = "All", func = function() picked = true end } })
+  check(m and m:IsShown() and m.catcher:IsShown(), "not open")
+  clickBtn(m.catcher)
+  check(not m:IsShown() and not m.catcher:IsShown() and not picked, "a click elsewhere did not close it")
+  ns.menu(UIParent, { { text = "All", func = function() picked = true end } })
+  check(m:IsShown(), "not open again")
+  m:GetScript("OnKeyDown")(m, "ESCAPE")
+  check(not m:IsShown() and not m.catcher:IsShown() and not picked, "Escape did not close it")
+  MenuUtil = keep
 end)
 
 step("no stray globals", function()
