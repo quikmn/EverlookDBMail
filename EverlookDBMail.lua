@@ -463,6 +463,26 @@ app:Section("sending", "Sending", function(stack)
   UI.Note(stack, "/email forget <name> takes a name off your recent recipients and alts.")
 end, { icon = "share", desc = "Tab completion, the To: list and sending gold." })
 
+-- Its page in the EverlookDB window (/edb): the settings pages, one click each
+if UI.RegisterHomePage then
+  UI.RegisterHomePage({
+    addon = ADDON,
+    status = function() return "Works when you open a mailbox." end,
+    rows = {
+      { label = "Inbox", icon = "page", desc = "Tags, tick boxes, Shift- and Ctrl-click.", onClick = function() app:Open("inbox") end },
+      { label = "Open all", icon = "download", desc = "Which mail the Open all button takes.", onClick = function() app:Open("openall") end },
+      { label = "Sending", icon = "share", desc = "Tab completion, the To: list and sending gold.",
+        value = function()
+          local n = db and db.recent and #db.recent or 0
+          return n > 0 and (n == 1 and "1 recent name" or (n .. " recent names")) or nil
+        end,
+        onClick = function() app:Open("sending") end },
+    },
+    open = function() app:Open() end,
+    settings = function() app:Open("inbox") end,
+  })
+end
+
 ---------------------------------------------------------------------------------------------------------------------
 -- The API other addons read (EverlookDB Auctions asks isAlt)
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Has its own page in the EverlookDB window (/edb): the Inbox, Open all and Sending settings in one click.
+
 ## v0.3.4 (2026-12-06)
 
 - Fixed: an open window could sometimes stop movement and key bindings from working.

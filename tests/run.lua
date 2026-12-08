@@ -846,6 +846,34 @@ step("the classifier, by hand: subjects, invoices, GM and C.O.D.", function()
   check(not k1:find("Anna"), "a name in the key")
 end)
 
+step("its page in the EverlookDB window: status, the settings pages as rows, each opens its page", function()
+  local UI = LibStub("EverlookUI-1")
+  local page = UI.homePages[ADDON]
+  check(page, "no page registered")
+  check(page.status() == "Works when you open a mailbox.", "status: " .. tostring(page.status()))
+  check(page.primary == nil, "no gold button")
+  local want = { "Inbox", "Open all", "Sending" }
+  local ids = { "inbox", "openall", "sending" }
+  check(#page.rows == 3, "rows: " .. #page.rows)
+  local opened
+  local real = ns.app.Open
+  ns.app.Open = function(self, id) opened = id end
+  for i, r in ipairs(page.rows) do
+    check(r.label == want[i], "row " .. i .. ": " .. tostring(r.label))
+    opened = nil
+    r.onClick()
+    check(opened == ids[i], r.label .. " opened " .. tostring(opened))
+  end
+  opened = nil
+  page.settings()
+  check(opened == "inbox", "settings opened " .. tostring(opened))
+  ns.app.Open = real
+  local merged = UI.HomePageOf(ADDON)
+  check(merged.title == "Mail", "title from the family: " .. tostring(merged.title))
+  local v = page.rows[3].value()
+  check(v == nil or v:find("recent name"), "Sending value: " .. tostring(v))
+end)
+
 step("no stray globals", function()
   local allowed = { EverlookMailDB = true, EverlookDBMailAPI = true, SLASH_EVERLOOKMAIL1 = true, SLASH_EVERLOOKMAIL2 = true }
   for k in pairs(globalWrites) do
