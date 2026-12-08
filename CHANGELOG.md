@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.2 (2026-12-08)
 - A picture at the top of the window and of its page in the EverlookDB window (/edb): a courier at a mailbox under a street lamp.
 
 ## v0.4.1 (2026-12-08)
