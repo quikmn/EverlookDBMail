@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- A picture at the top of the window and of its page in the EverlookDB window (/edb): a courier at a mailbox under a street lamp.
+
 ## v0.4.1 (2026-12-08)
 - The settings window has a slim title bar like all our addons: drag it to move the window; close sits on the right.
 

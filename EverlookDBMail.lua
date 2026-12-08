@@ -266,6 +266,7 @@ end
 local app = UI:NewApp({
   name = "EverlookDB Mail",
   addon = ADDON,
+  banner = "Interface\\AddOns\\" .. ADDON .. "\\Media\\MailBanner", -- the night picture on top of the first page and on its /edb page
   slash = "/email",
   tagline = "Tick mails and open them, Shift-click to take one, a tag on every mail, and Tab completes names when you send.",
   aiAbout = "EverlookDB Mail works inside Blizzard's mailbox. Inbox: a tick box on every mail with Select (all, none, auction house, sold, items back, alts, NPC, players, with money, with items), Open selected and Return selected buttons, an Open all button (skips C.O.D., GM mail and unread letters from players unless set otherwise; Shift-click it to ignore the filters; pauses when bags are full but still takes gold), Shift-click a mail to take everything in it, Ctrl-click a mail to return it, a small coloured tag on every mail (AH sold, AH expired, AH cancelled, AH won, AH outbid, Player, Your alt, NPC, C.O.D.), and one chat line with the gold you took when the mailbox closes. Send: Tab completes the suggested name, an arrow next to To: lists recent recipients, your alts, friends and guild, names complete as you type, the total cost when you send gold, and the gold amount as the subject when you leave it empty. With EverlookDB Auctions loaded it hands every mail to Auctions' income ledger.",

@@ -6,3 +6,4 @@ ignore:
   - .github
   - curseforge
   - screenshots
+  - Media/courier_art.py
