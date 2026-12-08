@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The settings window no longer jumps when you drag or resize it: it follows your mouse and stays where you put it.
+
 ## v0.4.3 (2026-12-08)
 - Return asks first: click it a second time to send the ticked mail back. While mail is going back, the same button is Stop.
 - When Open all waits for room in your bags, the bar's Open button is Stop, and Return still works instead of saying "Busy".
