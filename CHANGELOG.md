@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 (2026-12-08)
 
 - Has its own page in the EverlookDB window (/edb): the Inbox, Open all and Sending settings in one click.
 
