@@ -957,6 +957,54 @@ step("the plain menu (no Blizzard menus): a click elsewhere or Escape closes it"
   MenuUtil = keep
 end)
 
+step("search: an item, subject or sender finds the mail; the list, the page, lit and dimmed rows; Esc clears", function()
+  MailFrame:Show()
+  fresh()
+  InboxFrame.pageNum = 1
+  blizzUpdate()
+  local box = ns.inbox.searchBox()
+  check(box and box:IsShown(), "no search box")
+  box:SetFocus()
+  box:SetText("coal")
+  box:GetScript("OnTextChanged")(box)
+  local hits = ns.inbox.searchHits("coal")
+  check(#hits == 1 and hits[1].mail.sender == "Bankalt" and hits[1].hit.name == "Coal", "Coal not found in the second slot")
+  local res = ns.inbox.results()
+  check(res and res:IsShown() and res.rows[1]:IsShown() and not res.rows[2]:IsShown(), "results list not shown")
+  check(MailItem6.everlookLit:IsShown() and MailItem6:GetAlpha() == 1, "match not lit")
+  check(MailItem1:GetAlpha() < 1 and not MailItem1.everlookLit:IsShown(), "other rows not dimmed")
+  check(#ns.inbox.searchHits("ANNA") == 1 and #ns.inbox.searchHits("reward") == 1, "sender / subject, any case")
+  -- a mail on the next page: a click on it goes there
+  box:SetText("mageweave")
+  box:GetScript("OnTextChanged")(box)
+  res.rows[1]:GetScript("OnClick")(res.rows[1], "LeftButton")
+  check(InboxFrame.pageNum == 2 and ns.inbox.flash and ns.inbox.flash.index == 8, "did not go to page 2")
+  check(not box:HasFocus() and not res:IsShown(), "list stays over the lit mail")
+  check(#MOCK.took == 0, "a plain click took something")
+  -- Shift-click on a result takes it
+  InboxFrame.pageNum = 1
+  blizzUpdate()
+  box:SetFocus()
+  box:SetText("iron")
+  box:GetScript("OnTextChanged")(box)
+  holdShift(true)
+  res.rows[1]:GetScript("OnClick")(res.rows[1], "LeftButton")
+  holdShift(false)
+  settle(200)
+  check(table.concat(MOCK.took, ",") == "item:Iron Ore,item:Coal", "Shift-click took " .. table.concat(MOCK.took, ","))
+  box:SetFocus()
+  box:SetText("nothing like it")
+  box:GetScript("OnTextChanged")(box)
+  check(res:IsShown() and (res.note:GetText() or ""):find("No mail", 1, true), "no 'nothing found' line")
+  box:GetScript("OnEscapePressed")(box)
+  box:GetScript("OnTextChanged")(box)
+  check(ns.inbox.query == "" and not res:IsShown() and MailItem1:GetAlpha() == 1, "Esc did not clear")
+  box:SetText("x")
+  MOCK.Fire("MAIL_CLOSED")
+  check(box:GetText() == "", "search kept after the mailbox closed")
+  InboxFrame.pageNum = 1
+end)
+
 step("no stray globals", function()
   local allowed = { EverlookMailDB = true, EverlookDBMailAPI = true, SLASH_EVERLOOKMAIL1 = true, SLASH_EVERLOOKMAIL2 = true }
   for k in pairs(globalWrites) do

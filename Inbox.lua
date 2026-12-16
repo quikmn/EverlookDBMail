@@ -611,6 +611,226 @@ function I.updateCovers()
   end
 end
 
+---------------------------------------------------------------------------------------------------------------------
+-- Search: a box in the title row finds mails by an item in them, their subject or their sender, lists them under the
+-- box (click one: its page, the mail lit; Shift-click: take it), lights the matches on the page and dims the rest.
+
+I.query = ""
+
+local function lower(s) return type(s) == "string" and s:lower() or "" end
+
+-- what in this mail matches: the item (first one that does), else "subject"/"sender"; nil when nothing does
+function I.matches(m, q)
+  q = lower(q or I.query)
+  if q == "" or type(m) ~= "table" then return nil end
+  for _, it in ipairs(m.items or {}) do
+    if lower(it.name):find(q, 1, true) then return it end
+  end
+  if lower(m.subject):find(q, 1, true) then return "subject" end
+  if lower(m.sender):find(q, 1, true) then return "sender" end
+  return nil
+end
+
+function I.searchHits(q)
+  local out = {}
+  for _, m in ipairs(I.list) do
+    local hit = I.matches(m, q)
+    if hit then out[#out + 1] = { mail = m, hit = hit } end
+  end
+  table.sort(out, function(a, b) return a.mail.index < b.mail.index end)
+  return out
+end
+
+-- the inbox page with this mail, its row lit for a moment
+function I.goTo(index)
+  if not InboxFrame then return end
+  local page = math.floor((index - 1) / ROWS) + 1
+  InboxFrame.pageNum = page
+  local upd = rawget(_G, "InboxFrame_Update")
+  if type(upd) == "function" then pcall(upd)
+  elseif type(InboxFrame.Update) == "function" then pcall(InboxFrame.Update, InboxFrame) end
+  I.flash = { index = index, t = GetTime() }
+  I.refresh()
+  C_Timer.After(2.5, function() if I.flash and I.flash.index == index then I.flash = nil; I.refresh() end end)
+end
+
+local box, results
+local RESULT_ROWS = 10
+I.searchBox = function() return box end
+I.results = function() return results end
+
+local function hitText(h)
+  local m = h.mail
+  local what
+  if type(h.hit) == "table" then
+    local it = h.hit
+    what = (it.link or it.name or "?") .. ((it.count or 1) > 1 and (" x" .. it.count) or "")
+    local more = #(m.items or {}) - 1
+    if more > 0 then what = what .. (" |cff8d94a3+%d more|r"):format(more) end
+  else
+    what = m.subject or "(no subject)"
+  end
+  return what, ("|cffffd200%s|r  |cff8d94a3page %d|r"):format(m.sender or "?", math.floor((m.index - 1) / ROWS) + 1)
+end
+
+local function makeResults()
+  local f = CreateFrame("Frame", "EverlookMailSearchResults", InboxFrame, "BackdropTemplate")
+  f:SetFrameStrata("DIALOG")
+  f:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 4, -2)
+  f:SetWidth(300)
+  if f.SetBackdrop then
+    pcall(f.SetBackdrop, f, { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    pcall(f.SetBackdropColor, f, 0.08, 0.09, 0.11, 0.96)
+    pcall(f.SetBackdropBorderColor, f, 0.25, 0.45, 0.75, 1)
+  end
+  f.rows = {}
+  for k = 1, RESULT_ROWS do
+    local b = CreateFrame("Button", "EverlookMailSearchHit" .. k, f)
+    b:SetHeight(30)
+    b:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4 - (k - 1) * 30)
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4 - (k - 1) * 30)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(24, 24)
+    b.icon:SetPoint("LEFT", 2, 0)
+    b.top = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.top:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 6, -1)
+    b.top:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    b.top:SetJustifyH("LEFT")
+    b.sub = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.sub:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 6, 1)
+    b.sub:SetJustifyH("LEFT")
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(0.3, 0.5, 0.9, 0.18)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetScript("OnClick", function(self)
+      local h = self.h
+      if not h then return end
+      if IsShiftKeyDown() and active() then
+        I.takeMail(h.mail.index)
+      else
+        I.goTo(h.mail.index)
+      end
+      -- the list steps out of the way so the lit mail shows; a click in the box brings it back
+      I.keepResults = nil
+      if box then box:ClearFocus() end
+      pcall(I.paintResults)
+    end)
+    b:SetScript("OnEnter", function(self)
+      local h = self.h
+      if not h then return end
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+      local shown = false
+      if type(h.hit) == "table" and GameTooltip.SetInboxItem then
+        shown = pcall(GameTooltip.SetInboxItem, GameTooltip, h.mail.index, h.hit.slot)
+      end
+      if not shown then GameTooltip:SetText(h.mail.subject or "Mail") end
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("Click: go to this mail", 1, 1, 1)
+      if active() then GameTooltip:AddLine("Shift-click: take everything in it", 0.7, 0.7, 0.7) end
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.rows[k] = b
+  end
+  f.note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.note:SetJustifyH("LEFT")
+  f:Hide()
+  return f
+end
+
+function I.paintResults()
+  if not box then return end
+  local q = I.query
+  if q == "" or not mailOpen() or not (box:HasFocus() or I.keepResults) then
+    if results then results:Hide() end
+    return
+  end
+  results = results or makeResults()
+  local hits = I.searchHits(q)
+  local n = math.min(#hits, RESULT_ROWS)
+  for k = 1, RESULT_ROWS do
+    local b = results.rows[k]
+    local h = hits[k]
+    b.h = h
+    if h then
+      local top, sub = hitText(h)
+      b.top:SetText(top)
+      b.sub:SetText(sub)
+      local tex = type(h.hit) == "table" and h.hit.id and C_Item and C_Item.GetItemIconByID and select(2, pcall(C_Item.GetItemIconByID, h.hit.id))
+      b.icon:SetTexture(tex or "Interface\\Icons\\INV_Letter_15")
+      b:Show()
+    else
+      b:Hide()
+    end
+  end
+  local note
+  if #hits == 0 then note = "No mail has that."
+  elseif #hits > RESULT_ROWS then note = ("%d more: type more of the name."):format(#hits - RESULT_ROWS) end
+  if (I.total or 0) > (I.shown or 0) then
+    note = (note and (note .. " ") or "") .. ("%d mails still on the server are not searched yet."):format(I.total - I.shown)
+  end
+  results.note:ClearAllPoints()
+  results.note:SetPoint("TOPLEFT", results, "TOPLEFT", 8, -6 - n * 30)
+  results.note:SetPoint("RIGHT", results, "RIGHT", -8, 0)
+  results.note:SetText(note or "")
+  results.note:SetShown(note ~= nil)
+  results:SetHeight(8 + n * 30 + (note and 18 or 0))
+  results:Show()
+end
+
+local function makeBox()
+  local ok, b = pcall(CreateFrame, "EditBox", "EverlookMailSearchBox", InboxFrame, "SearchBoxTemplate")
+  if not ok or not b then b = CreateFrame("EditBox", "EverlookMailSearchBox", InboxFrame, "InputBoxTemplate") end
+  b:SetSize(110, 20)
+  b:SetAutoFocus(false)
+  -- in the title row, right of "Inbox", clear of the close button
+  b:SetPoint("TOPRIGHT", InboxFrame, "TOPRIGHT", -30, -2)
+  if type(b.Instructions) == "table" and b.Instructions.SetText then b.Instructions:SetText("Find item, name") end
+  b:HookScript("OnTextChanged", function(self)
+    I.query = (self:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    I.refresh()
+  end)
+  b:HookScript("OnEditFocusGained", function() I.keepResults = nil; pcall(I.paintResults) end)
+  b:HookScript("OnEditFocusLost", function()
+    -- a click on a result takes the focus first: the list stays a moment so the click lands
+    I.keepResults = true
+    C_Timer.After(0.3, function() I.keepResults = nil; pcall(I.paintResults) end)
+  end)
+  b:HookScript("OnEnterPressed", function(self)
+    local hits = I.searchHits(I.query)
+    if hits[1] then I.goTo(hits[1].mail.index) end
+    self:ClearFocus()
+  end)
+  b:HookScript("OnEscapePressed", function(self)
+    self:SetText("")
+    self:ClearFocus()
+  end)
+  b:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Find mail")
+    GameTooltip:AddLine("Type an item, a subject or a sender: every mail with it is listed and lit in the inbox.", 1, 1, 1, true)
+    GameTooltip:AddLine("Enter goes to the first one. Esc clears.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
+function I.paintSearch()
+  if not InboxFrame then return end
+  box = box or makeBox()
+  box:Show()
+  pcall(I.paintResults)
+end
+
+function I.clearSearch()
+  I.query = ""
+  I.flash = nil
+  if box then box:SetText(""); box:ClearFocus() end
+  if results then results:Hide() end
+end
+
 function I.paintRows()
   local d = db()
   if not d then return end
@@ -620,6 +840,21 @@ function I.paintRows()
     local row = ensureRow(r)
     if row then
       local m = rowMail(r)
+      -- search: matches lit, the rest dimmed; the mail you jumped to flashes
+      if not row.everlookLit then
+        local t = row:CreateTexture(nil, "BACKGROUND")
+        t:SetPoint("TOPLEFT", row, "TOPLEFT", -2, 2)
+        t:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 2, -2)
+        t:SetColorTexture(1, 0.82, 0, 0.16)
+        t:Hide()
+        row.everlookLit = t
+      end
+      local searching = I.query ~= ""
+      local hit = m and searching and I.matches(m)
+      local flash = m and I.flash and I.flash.index == m.index
+      row.everlookLit:SetShown((hit or flash) and true or false)
+      row.everlookLit:SetAlpha(flash and 1 or 0.7)
+      row:SetAlpha((searching and m and not hit and not flash) and 0.35 or 1)
       local subj = _G["MailItem" .. r .. "Subject"]
       if subj and not row.everlookSubjectW then
         local w = tonumber(subj:GetWidth()) or 0
@@ -809,6 +1044,7 @@ end
 function I.refresh()
   pcall(I.paintRows)
   pcall(I.paintBar)
+  pcall(I.paintSearch)
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -876,6 +1112,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
   elseif event == "MAIL_CLOSED" then
     if Q then I.stop("The mailbox closed:") end
     I.more = nil
+    I.clearSearch()
     local v = visit
     visit = nil
     if v and v.got > 0 and d.collected and active() then say(("You took %s from the mailbox."):format(ns.money(v.got))) end
