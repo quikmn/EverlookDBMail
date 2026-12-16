@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.0 (2026-12-16)
 - Find mail: a search box at the top of the inbox. Type an item, a subject or a sender and every mail with it is listed, with what is in it and its page; click one to go to it, Shift-click to take everything in it. Matching mails light up in the inbox and the rest dim. Esc clears.
 
 ## v0.4.4 (2026-12-08)
